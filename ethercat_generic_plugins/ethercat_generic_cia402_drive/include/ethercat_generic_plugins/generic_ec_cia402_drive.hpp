@@ -64,6 +64,7 @@ protected:
   bool auto_state_transitions_ = true;
   bool fault_reset_ = false;
   int fault_reset_command_interface_index_ = -1;
+  int ethercat_operational_state_interface_index_ = -1;
   bool last_fault_reset_command_ = false;
   double last_position_ = std::numeric_limits<double>::quiet_NaN();
 

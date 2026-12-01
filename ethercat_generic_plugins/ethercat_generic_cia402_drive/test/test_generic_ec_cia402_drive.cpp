@@ -178,6 +178,13 @@ TEST_F(EcCiA402DriveTest, SlaveSetupDomains)
   ASSERT_EQ(domains[0][12], 12);
 }
 
+TEST_F(EcCiA402DriveTest, PublishesEthercatOperationalState)
+{
+  SetUp();
+  ASSERT_DOUBLE_EQ(plugin_->publish_ethercat_status(true), 1.0);
+  ASSERT_DOUBLE_EQ(plugin_->publish_ethercat_status(false), 0.0);
+}
+
 TEST_F(EcCiA402DriveTest, EcReadTPDOToStateInterface)
 {
   SetUp();

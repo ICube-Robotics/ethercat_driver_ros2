@@ -45,6 +45,10 @@ void EcCiA402Drive::updateState()
   last_state_ = state_;
   counter_++;
   initialized_ = is_operational_;
+  if (ethercat_operational_state_interface_index_ >= 0 && state_interface_ptr_) {
+    state_interface_ptr_->at(ethercat_operational_state_interface_index_) =
+      is_operational_ ? 1.0 : 0.0;
+  }
 }
 
 void EcCiA402Drive::processData(size_t entry_idx, uint8_t * domain_address)
@@ -146,6 +150,10 @@ bool EcCiA402Drive::setupSlave(
 
   if (parameters_.find("command_interface/reset_fault") != parameters_.end()) {
     fault_reset_command_interface_index_ = std::stoi(parameters_["command_interface/reset_fault"]);
+  }
+  if (parameters_.find("state_interface/ethercat_operational") != parameters_.end()) {
+    ethercat_operational_state_interface_index_ =
+      std::stoi(parameters_["state_interface/ethercat_operational"]);
   }
 
   return true;

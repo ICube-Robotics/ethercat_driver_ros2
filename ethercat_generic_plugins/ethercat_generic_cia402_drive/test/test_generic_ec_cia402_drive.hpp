@@ -31,12 +31,24 @@ class FriendEcCiA402Drive : public ethercat_generic_plugins::EcCiA402Drive
   FRIEND_TEST(EcCiA402DriveTest, SlaveSetupPdoChannels);
   FRIEND_TEST(EcCiA402DriveTest, SlaveSetupSyncs);
   FRIEND_TEST(EcCiA402DriveTest, SlaveSetupDomains);
+  FRIEND_TEST(EcCiA402DriveTest, PublishesEthercatOperationalState);
   FRIEND_TEST(EcCiA402DriveTest, EcReadTPDOToStateInterface);
   FRIEND_TEST(EcCiA402DriveTest, EcWriteRPDOFromCommandInterface);
   FRIEND_TEST(EcCiA402DriveTest, EcWriteRPDODefaultValue);
   // FRIEND_TEST(EcCiA402DriveTest, FaultReset);
   FRIEND_TEST(EcCiA402DriveTest, SwitchModeOfOperation);
   FRIEND_TEST(EcCiA402DriveTest, EcWriteDefaultTargetPosition);
+
+public:
+  double publish_ethercat_status(bool operational)
+  {
+    std::vector<double> state_interface(1, 0.0);
+    state_interface_ptr_ = &state_interface;
+    ethercat_operational_state_interface_index_ = 0;
+    set_state_is_operational(operational);
+    updateState();
+    return state_interface[0];
+  }
 };
 
 class EcCiA402DriveTest : public ::testing::Test
