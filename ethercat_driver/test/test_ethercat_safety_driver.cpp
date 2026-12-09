@@ -66,7 +66,7 @@ TEST(TestEthercatSafetyDriver, getEcTransferNet)
 
   YAML::Node config = YAML::Load(yaml);
 
-  auto nets = driver.getEcTransferNets(config);
+  auto nets = driver.getEcTransferNets(config, ethercat_interface::TransferTiming::kPreUpdate);
   std::set<std::string> net_names;
 
   EXPECT_EQ(nets.size(), 2) << "Number of safety nets is not as expected" << std::endl;
@@ -176,7 +176,7 @@ TEST(TestEthercatSafetyDriver, estopParseConfigFile)
 
   YAML::Node config = YAML::Load(yaml);
 
-  auto nets = driver.getEcTransferNets(config);
+  auto nets = driver.getEcTransferNets(config, ethercat_interface::TransferTiming::kPreUpdate);
   EXPECT_EQ(1, nets.size()) << "Number of safety nets is not as expected" << std::endl;
 
   auto & net = nets[0];

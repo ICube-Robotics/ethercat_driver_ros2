@@ -20,6 +20,7 @@
 #include <time.h>
 #include <sys/mman.h>
 #include <string.h>
+#include <algorithm>
 #include <iostream>
 #include <sstream>
 
@@ -603,6 +604,8 @@ bool EtherlabMaster::write_process_data()
     }
   }
 
+  transferAllPostProcess();
+
   struct timespec t;
 
   clock_gettime(CLOCK_MONOTONIC, &t);
@@ -719,6 +722,7 @@ void EtherlabMaster::registerTransferInDomain(
     for (auto & transfer : net.transfers) {
       ethercat_interface::EcTransferInfo transfer_info;
       transfer_info.size = transfer.size;
+      transfer_info.timing = transfer.timing;
       RCLCPP_INFO(rclcpp::get_logger("EthercatDriver"), "Transfer size: %ld", transfer.size);
         /**
          * For the input and the output of the transfer find
@@ -769,7 +773,14 @@ void EtherlabMaster::registerTransferInDomain(
       }
 
         // Record the transfer
-      transfers_.push_back(transfer_info);
+      if (transfer_info.timing == ethercat_interface::TransferTiming::kPreUpdate) {
+        transfers_.push_back(transfer_info);
+      } else if (transfer_info.timing == ethercat_interface::TransferTiming::kPostUpdate) {
+        transfers_post_update_.push_back(transfer_info);
+      } else if (transfer_info.timing == ethercat_interface::TransferTiming::kBoth) {
+        transfers_.push_back(transfer_info);
+        transfers_post_update_.push_back(transfer_info);
+      }
     }
   }
 }
@@ -778,6 +789,15 @@ void EtherlabMaster::transferAll()
 {
     // Proceed to the transfer of all the data declared in transfers_.
   for (auto & transfer : transfers_) {
+      // Copy the data from the input to the output
+    memcpy(transfer.out_ptr, transfer.in_ptr, transfer.size);
+  }
+}
+
+void EtherlabMaster::transferAllPostProcess()
+{
+    // Proceed to the transfer of all the data declared in transfers_.
+  for (auto & transfer : transfers_post_update_) {
       // Copy the data from the input to the output
     memcpy(transfer.out_ptr, transfer.in_ptr, transfer.size);
   }

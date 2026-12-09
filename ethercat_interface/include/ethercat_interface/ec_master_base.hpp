@@ -91,6 +91,7 @@ public:
   EcMemoryEntry input;
   EcMemoryEntry output;
   size_t size;   //< Size of the exchange data.
+  TransferTiming timing = TransferTiming::kPreUpdate;
 
 public:
   inline
@@ -204,6 +205,11 @@ public:
   */
   virtual void registerTransferInDomain(const std::vector<EcTransferNet> & transfer_nets) = 0;
 
+  /** @brief Enable a second transfer pass after the application updates the process data buffer.
+   *
+   * This allows transfer nets to be applied both before and after the internal buffer handling.
+   */
+  virtual void set_transfer_after_update(bool enable) = 0;
 
   virtual bool read_process_data() = 0;
 

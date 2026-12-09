@@ -71,6 +71,35 @@ void getTransferMemoryInfo(
   entry.subindex = uint_from_string(element["subindex"].as<std::string>());
 }
 
+ethercat_interface::TransferTiming getTransferTiming(
+  const YAML::Node & transfer,
+  const std::string & transfer_net_name,
+  size_t transfer_index)
+{
+  if (!transfer["timing"]) {
+    return ethercat_interface::TransferTiming::kPreUpdate;
+  }
+
+  std::string timing = transfer["timing"].as<std::string>();
+
+  if (timing == "pre") {
+    return ethercat_interface::TransferTiming::kPreUpdate;
+  }
+  if (timing == "post") {
+    return ethercat_interface::TransferTiming::kPostUpdate;
+  }
+  if (timing == "both") {
+    return ethercat_interface::TransferTiming::kBoth;
+  }
+
+  std::string msg = "ERROR: transfer n°" + std::to_string(transfer_index) +
+    " of net " + transfer_net_name +
+    " : unsupported timing value '" + transfer["timing"].as<std::string>() +
+    "'. Expected one of: pre, post, both";
+  RCLCPP_FATAL(rclcpp::get_logger("EthercatBusManager"), "%s", msg.c_str());
+  throw std::runtime_error(msg);
+}
+
 void throwErrorIfModuleParametersNotFound(
   const ethercat_interface::EcTransferEntry & transfer,
   const std::string & module_name,
@@ -188,7 +217,9 @@ bool EthercatBusManager::configureModules(
     }
 
     // Parse transfer nets from the transfer yaml file
-    ec_transfer_nets_ = getEcTransferNets(config);
+    ec_transfer_nets_ = getEcTransferNets(config, ethercat_interface::TransferTiming::kPreUpdate);
+    ec_transfer_nets_post_update_ = getEcTransferNets(config,
+        ethercat_interface::TransferTiming::kPostUpdate);
 
     // Append the transfer modules to the list of modules and load them
     for (const auto & transfer_module_param : transfer_module_params) {
@@ -238,39 +269,8 @@ bool EthercatBusManager::configureModules(
     }
 
     // Identify (alias,position) all the modules participating in transfers
-    for (auto & net : ec_transfer_nets_) {
-      for (auto & transfer : net.transfers) {
-        // Update each EcMemoryEntry with the alias and position of the module
-        size_t in_idx = ec_module_parameters_.size();
-        for (in_idx = 0; in_idx < ec_module_parameters_.size(); ++in_idx) {
-          if (ec_module_parameters_[in_idx].at("name") == transfer.input.module_name) {
-            break;
-          }
-        }
-        size_t out_idx = ec_module_parameters_.size();
-        for (out_idx = 0; out_idx < ec_module_parameters_.size(); ++out_idx) {
-          if (ec_module_parameters_[out_idx].at("name") == transfer.output.module_name) {
-            break;
-          }
-        }
-        if (in_idx == ec_module_parameters_.size()) {
-          throwErrorIfModuleParametersNotFound(
-            transfer, transfer.input.module_name, net.name, "input");
-        }
-        if (out_idx == ec_module_parameters_.size()) {
-          throwErrorIfModuleParametersNotFound(
-            transfer, transfer.output.module_name, net.name, "output");
-        }
-
-        const auto & input_module = ec_modules_[in_idx];
-        const auto & output_module = ec_modules_[out_idx];
-
-        transfer.input.alias = input_module->get_alias();
-        transfer.input.position = input_module->get_position();
-        transfer.output.alias = output_module->get_alias();
-        transfer.output.position = output_module->get_position();
-      }
-    }
+    EcTransfertMapping(ec_transfer_nets_);
+    EcTransfertMapping(ec_transfer_nets_post_update_);
 
     RCLCPP_INFO(
       rclcpp::get_logger("EthercatBusManager"),
@@ -481,6 +481,13 @@ bool EthercatBusManager::activateBusLocked()
     RCLCPP_INFO(rclcpp::get_logger("EthercatBusManager"), "Configuring transfer network...");
     master_->registerTransferInDomain(ec_transfer_nets_);
     RCLCPP_INFO(rclcpp::get_logger("EthercatBusManager"), "Transfer network configured!");
+  }
+  if (!ec_transfer_nets_post_update_.empty()) {
+    RCLCPP_INFO(rclcpp::get_logger("EthercatBusManager"),
+        "Configuring transfer post-update network...");
+    master_->registerTransferInDomain(ec_transfer_nets_post_update_);
+    RCLCPP_INFO(rclcpp::get_logger("EthercatBusManager"),
+        "Transfer post-update network configured!");
   }
 
   // Deliberately NOT waiting here for slaves to reach OPERATIONAL: this method runs with
@@ -729,8 +736,46 @@ std::vector<std::unordered_map<std::string,
   return module_params;
 }
 
+void EthercatBusManager::EcTransfertMapping(
+  std::vector<ethercat_interface::EcTransferNet> & transfer_nets)
+{
+  for (auto & net : transfer_nets) {
+    for (auto & transfer : net.transfers) {
+      // Update each EcMemoryEntry with the alias and position of the module
+      size_t in_idx = ec_module_parameters_.size();
+      for (in_idx = 0; in_idx < ec_module_parameters_.size(); ++in_idx) {
+        if (ec_module_parameters_[in_idx].at("name") == transfer.input.module_name) {
+          break;
+        }
+      }
+      size_t out_idx = ec_module_parameters_.size();
+      for (out_idx = 0; out_idx < ec_module_parameters_.size(); ++out_idx) {
+        if (ec_module_parameters_[out_idx].at("name") == transfer.output.module_name) {
+          break;
+        }
+      }
+      if (in_idx == ec_module_parameters_.size()) {
+        throwErrorIfModuleParametersNotFound(
+          transfer, transfer.input.module_name, net.name, "input");
+      }
+      if (out_idx == ec_module_parameters_.size()) {
+        throwErrorIfModuleParametersNotFound(
+          transfer, transfer.output.module_name, net.name, "output");
+      }
+
+      const auto & input_module = ec_modules_[in_idx];
+      const auto & output_module = ec_modules_[out_idx];
+
+      transfer.input.alias = input_module->get_alias();
+      transfer.input.position = input_module->get_position();
+      transfer.output.alias = output_module->get_alias();
+      transfer.output.position = output_module->get_position();
+    }
+  }
+}
+
 std::vector<ethercat_interface::EcTransferNet> EthercatBusManager::getEcTransferNets(
-  const YAML::Node & config)
+  const YAML::Node & config, ethercat_interface::TransferTiming mode)
 {
   if (0 == config.size() ) {
     std::string msg = "Empty transfer_config or fsoe_config parameter!";
@@ -778,13 +823,17 @@ std::vector<ethercat_interface::EcTransferNet> EthercatBusManager::getEcTransfer
           throw std::runtime_error(msg);
         }
         transfer_entry.size = transfer["size"].as<size_t>();
+        transfer_entry.timing = getTransferTiming(transfer, transfer_net.name,
+            transfer_nets.size());
         getTransferMemoryInfo(
           transfer["in"], transfer_entry.input,
           "in", transfer_net.name);
         getTransferMemoryInfo(
           transfer["out"], transfer_entry.output,
           "out", transfer_net.name);
-        transfer_net.transfers.push_back(transfer_entry);
+        if (transfer_entry.timing == mode || mode == ethercat_interface::TransferTiming::kBoth) {
+          transfer_net.transfers.push_back(transfer_entry);
+        }
       }
       transfer_nets.push_back(transfer_net);
     }

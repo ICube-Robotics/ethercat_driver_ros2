@@ -23,6 +23,13 @@
 namespace ethercat_interface
 {
 
+enum class TransferTiming : uint8_t
+{
+  kPreUpdate,
+  kPostUpdate,
+  kBoth
+};
+
 // Forward declaration to avoid circular dependency
 struct DomainInfo;
 
@@ -47,6 +54,9 @@ struct EcTransferInfo
 
   /** Number of octets of the exchange data. */
   size_t size;
+
+  /** When the copy should be executed relative to buffer processing. */
+  TransferTiming timing = TransferTiming::kPreUpdate;
 };
 
 }  // namespace ethercat_interface

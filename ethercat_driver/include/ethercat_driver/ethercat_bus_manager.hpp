@@ -136,9 +136,18 @@ public:
 
   /** @brief Get transfer nets from YAML file
    * @param[in] config YAML node containing the transfer configuration root
+   * @param[in] mode Transfer timing mode (per or post update controller)
    * @return Vector of transfer nets
    */
-  std::vector<ethercat_interface::EcTransferNet> getEcTransferNets(const YAML::Node & config);
+
+  std::vector<ethercat_interface::EcTransferNet> getEcTransferNets(
+    const YAML::Node & config,
+    ethercat_interface::TransferTiming mode);
+  /** @brief Identify (alias,position) all the modules participating in transfers
+   * @param[in] transfer_nets Vector of transfer nets
+   * @return none
+  */
+  void EcTransfertMapping(std::vector<ethercat_interface::EcTransferNet> & transfer_nets);
 
 protected:
   uint16_t getAliasOrDefaultAlias(
@@ -213,6 +222,7 @@ protected:
 
   /** Transfer nets */
   std::vector<ethercat_interface::EcTransferNet> ec_transfer_nets_;
+  std::vector<ethercat_interface::EcTransferNet> ec_transfer_nets_post_update_;
 
   /** Indexes of modules inside ec_modules_ vector that are transfer masters */
   std::vector<size_t> ec_transfer_masters_;

@@ -122,16 +122,22 @@ public:
   void registerTransferInDomain(
     const std::vector<ethercat_interface::EcTransferNet> & transfer_nets);
 
+  void set_transfer_after_update(bool enable) override
+  {
+    transfer_after_update_ = enable;
+  }
+
 protected:
 /** @brief Proceed to the transfer of all the data declared in transfers_.
    */
   void transferAll();
-  /** @brief Output the memory content of the all the domains
+  void transferAllPostProcess();
+/** @brief Output the memory content of the all the domains
    * (available for pedagogic and debug purposes)
    *
    * @param[out] os Output stream
   */
-  // void printMemoryFrames(std::ostream & os);
+// void printMemoryFrames(std::ostream & os);
 
   /** @brief Get pointer on memory frame for a certain point
    * in the frame defined by a slave position, an index and a subindex
@@ -241,6 +247,11 @@ private:
 
   /** Data transfers (necessary for transfer communication) */
   std::vector<ethercat_interface::EcTransferInfo> transfers_;
+  std::vector<ethercat_interface::EcTransferInfo> transfers_post_update_;
+
+
+  /** Run a second transfer pass after the application updates the domain buffer. */
+  bool transfer_after_update_ = false;
 
 protected:
   friend struct DomainInfo;
