@@ -23,6 +23,8 @@
 #include <algorithm>
 #include <iostream>
 #include <sstream>
+#include <cmath>
+#include <limits>
 
 #include "ethercat_master/ec_master_etherlab.hpp"
 #include "ethercat_interface/ec_master_base.hpp"
@@ -723,6 +725,10 @@ void EtherlabMaster::registerTransferInDomain(
       ethercat_interface::EcTransferInfo transfer_info;
       transfer_info.size = transfer.size;
       transfer_info.timing = transfer.timing;
+      transfer_info.value_type = transfer.value_type;
+      transfer_info.scale = transfer.scale;
+      transfer_info.offset = transfer.offset;
+      transfer_info.saturation = transfer.saturation;
       RCLCPP_INFO(rclcpp::get_logger("EthercatDriver"), "Transfer size: %ld", transfer.size);
         /**
          * For the input and the output of the transfer find
@@ -785,21 +791,168 @@ void EtherlabMaster::registerTransferInDomain(
   }
 }
 
+void transferMemory(const ethercat_interface::EcTransferInfo & transfer);
+
 void EtherlabMaster::transferAll()
 {
     // Proceed to the transfer of all the data declared in transfers_.
   for (auto & transfer : transfers_) {
-      // Copy the data from the input to the output
-    memcpy(transfer.out_ptr, transfer.in_ptr, transfer.size);
+    transferMemory(transfer);
   }
 }
 
 void EtherlabMaster::transferAllPostProcess()
 {
-    // Proceed to the transfer of all the data declared in transfers_.
+    // Proceed to the transfer of all the data declared in transfers_post_update_.
   for (auto & transfer : transfers_post_update_) {
-      // Copy the data from the input to the output
+    transferMemory(transfer);
+  }
+}
+
+template<typename T>
+T readValue(const uint8_t * data)
+{
+  T value;
+  memcpy(&value, data, sizeof(value));
+  return value;
+}
+
+template<typename T>
+void writeValue(uint8_t * data, T value)
+{
+  memcpy(data, &value, sizeof(value));
+}
+
+template<typename T>
+T convertSignedInteger(double value, bool saturation)
+{
+  if (!std::isfinite(value)) {
+    if (std::isnan(value)) {
+      return 0;
+    }
+    if (saturation) {
+      return std::signbit(value) ? std::numeric_limits<T>::min() :
+             std::numeric_limits<T>::max();
+    }
+    return 0;
+  }
+
+  const long double minimum = std::numeric_limits<T>::min();
+  const long double maximum = std::numeric_limits<T>::max();
+  if (value < minimum) {
+    return saturation ? std::numeric_limits<T>::min() : static_cast<T>(0);
+  }
+  if (value > maximum) {
+    return saturation ? std::numeric_limits<T>::max() : static_cast<T>(0);
+  }
+
+  return static_cast<T>(std::lround(value));
+}
+
+template<typename T>
+T convertUnsignedInteger(double value, bool saturation)
+{
+  if (!std::isfinite(value)) {
+    if (std::isnan(value) || std::signbit(value)) {
+      return 0;
+    }
+    return saturation ? std::numeric_limits<T>::max() : static_cast<T>(0);
+  }
+
+  const long double maximum = std::numeric_limits<T>::max();
+  if (value <= 0.0) {
+    return 0;
+  }
+  if (value > maximum) {
+    return saturation ? std::numeric_limits<T>::max() : static_cast<T>(0);
+  }
+
+  return static_cast<T>(std::llround(value));
+}
+
+void transferMemory(const ethercat_interface::EcTransferInfo & transfer)
+{
+  if (transfer.value_type == ethercat_interface::EcTransferValueType::kRaw) {
     memcpy(transfer.out_ptr, transfer.in_ptr, transfer.size);
+    return;
+  }
+
+  switch (transfer.value_type) {
+    case ethercat_interface::EcTransferValueType::kInt8:
+      {
+        const double value = readValue<int8_t>(transfer.in_ptr) * transfer.scale + transfer.offset;
+        writeValue<int8_t>(transfer.out_ptr,
+          convertSignedInteger<int8_t>(value, transfer.saturation));
+      }
+      break;
+    case ethercat_interface::EcTransferValueType::kUint8:
+      {
+        const double value = readValue<uint8_t>(transfer.in_ptr) * transfer.scale + transfer.offset;
+        writeValue<uint8_t>(transfer.out_ptr,
+          convertUnsignedInteger<uint8_t>(value, transfer.saturation));
+      }
+      break;
+    case ethercat_interface::EcTransferValueType::kInt16:
+      {
+        const double value = readValue<int16_t>(transfer.in_ptr) * transfer.scale + transfer.offset;
+        writeValue<int16_t>(transfer.out_ptr,
+          convertSignedInteger<int16_t>(value, transfer.saturation));
+      }
+      break;
+    case ethercat_interface::EcTransferValueType::kUint16:
+      {
+        const double value = readValue<uint16_t>(transfer.in_ptr) * transfer.scale +
+          transfer.offset;
+        writeValue<uint16_t>(transfer.out_ptr,
+          convertUnsignedInteger<uint16_t>(value, transfer.saturation));
+      }
+      break;
+    case ethercat_interface::EcTransferValueType::kInt32:
+      {
+        const double value = readValue<int32_t>(transfer.in_ptr) * transfer.scale + transfer.offset;
+        writeValue<int32_t>(transfer.out_ptr,
+          convertSignedInteger<int32_t>(value, transfer.saturation));
+      }
+      break;
+    case ethercat_interface::EcTransferValueType::kUint32:
+      {
+        const double value = readValue<uint32_t>(transfer.in_ptr) * transfer.scale +
+          transfer.offset;
+        writeValue<uint32_t>(transfer.out_ptr,
+          convertUnsignedInteger<uint32_t>(value, transfer.saturation));
+      }
+      break;
+    case ethercat_interface::EcTransferValueType::kInt64:
+      {
+        const double value = readValue<int64_t>(transfer.in_ptr) * transfer.scale + transfer.offset;
+        writeValue<int64_t>(transfer.out_ptr,
+          convertSignedInteger<int64_t>(value, transfer.saturation));
+      }
+      break;
+    case ethercat_interface::EcTransferValueType::kUint64:
+      {
+        const double value = readValue<uint64_t>(transfer.in_ptr) * transfer.scale +
+          transfer.offset;
+        writeValue<uint64_t>(transfer.out_ptr,
+          convertUnsignedInteger<uint64_t>(value, transfer.saturation));
+      }
+      break;
+    case ethercat_interface::EcTransferValueType::kFloat:
+      {
+        const float value = readValue<float>(transfer.in_ptr);
+        const float converted = static_cast<float>(
+          static_cast<double>(value) * transfer.scale + transfer.offset);
+        writeValue<float>(transfer.out_ptr, converted);
+      }
+      break;
+    case ethercat_interface::EcTransferValueType::kDouble:
+      {
+        const double value = readValue<double>(transfer.in_ptr);
+        writeValue<double>(transfer.out_ptr, value * transfer.scale + transfer.offset);
+      }
+      break;
+    case ethercat_interface::EcTransferValueType::kRaw:
+      break;
   }
 }
 

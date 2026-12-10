@@ -161,6 +161,36 @@ TEST(TestEthercatSafetyDriver, getEcTransferNet)
   }
 }
 
+TEST(TestEthercatSafetyDriver, getEcTransferScalingConfig)
+{
+  ethercat_driver::EthercatBusManager driver;
+  YAML::Node config =
+    YAML::Load(
+    R"(
+nets:
+  - name: scaled_net
+    transfer_master: master
+    transfers:
+      - size: 4
+        type: int32
+        scale: 0.001
+        offset: 10.0
+        saturation: true
+        in: {ec_module: input, index: 0x607A, subindex: 0}
+        out: {ec_module: output, index: 0x60FF, subindex: 0}
+  )");
+
+  auto nets = driver.getEcTransferNets(config, ethercat_interface::TransferTiming::kPreUpdate);
+  ASSERT_EQ(nets.size(), 1);
+  ASSERT_EQ(nets[0].transfers.size(), 1);
+
+  const auto & transfer = nets[0].transfers[0];
+  EXPECT_EQ(transfer.value_type, ethercat_interface::EcTransferValueType::kInt32);
+  EXPECT_DOUBLE_EQ(transfer.scale, 0.001);
+  EXPECT_DOUBLE_EQ(transfer.offset, 10.0);
+  EXPECT_TRUE(transfer.saturation);
+}
+
 TEST(TestEthercatSafetyDriver, estopParseConfigFile)
 {
   ethercat_driver::EthercatBusManager driver;

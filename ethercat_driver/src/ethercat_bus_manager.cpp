@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <ctime>
 #include <regex>
 #include <stdexcept>
@@ -98,6 +99,73 @@ ethercat_interface::TransferTiming getTransferTiming(
     "'. Expected one of: pre, post, both";
   RCLCPP_FATAL(rclcpp::get_logger("EthercatBusManager"), "%s", msg.c_str());
   throw std::runtime_error(msg);
+}
+
+ethercat_interface::EcTransferValueType getTransferValueType(
+  const YAML::Node & transfer,
+  const std::string & transfer_net_name)
+{
+  if (!transfer["type"]) {
+    return ethercat_interface::EcTransferValueType::kRaw;
+  }
+
+  const std::string type = transfer["type"].as<std::string>();
+  if (type == "int8") {
+    return ethercat_interface::EcTransferValueType::kInt8;
+  }
+  if (type == "uint8") {
+    return ethercat_interface::EcTransferValueType::kUint8;
+  }
+  if (type == "int16") {
+    return ethercat_interface::EcTransferValueType::kInt16;
+  }
+  if (type == "uint16") {
+    return ethercat_interface::EcTransferValueType::kUint16;
+  }
+  if (type == "int32") {
+    return ethercat_interface::EcTransferValueType::kInt32;
+  }
+  if (type == "uint32") {
+    return ethercat_interface::EcTransferValueType::kUint32;
+  }
+  if (type == "int64") {
+    return ethercat_interface::EcTransferValueType::kInt64;
+  }
+  if (type == "uint64") {
+    return ethercat_interface::EcTransferValueType::kUint64;
+  }
+  if (type == "float") {
+    return ethercat_interface::EcTransferValueType::kFloat;
+  }
+  if (type == "double") {
+    return ethercat_interface::EcTransferValueType::kDouble;
+  }
+
+  throw std::runtime_error(
+          "Unsupported transfer type '" + type + "' in net '" + transfer_net_name + "'");
+}
+
+size_t getTransferValueSize(ethercat_interface::EcTransferValueType type)
+{
+  switch (type) {
+    case ethercat_interface::EcTransferValueType::kInt8:
+    case ethercat_interface::EcTransferValueType::kUint8:
+      return 1;
+    case ethercat_interface::EcTransferValueType::kInt16:
+    case ethercat_interface::EcTransferValueType::kUint16:
+      return 2;
+    case ethercat_interface::EcTransferValueType::kInt32:
+    case ethercat_interface::EcTransferValueType::kUint32:
+    case ethercat_interface::EcTransferValueType::kFloat:
+      return 4;
+    case ethercat_interface::EcTransferValueType::kInt64:
+    case ethercat_interface::EcTransferValueType::kUint64:
+    case ethercat_interface::EcTransferValueType::kDouble:
+      return 8;
+    case ethercat_interface::EcTransferValueType::kRaw:
+      return 0;
+  }
+  return 0;
 }
 
 void throwErrorIfModuleParametersNotFound(
@@ -823,14 +891,40 @@ std::vector<ethercat_interface::EcTransferNet> EthercatBusManager::getEcTransfer
           throw std::runtime_error(msg);
         }
         transfer_entry.size = transfer["size"].as<size_t>();
-        transfer_entry.timing = getTransferTiming(transfer, transfer_net.name,
-            transfer_nets.size());
+        transfer_entry.value_type = getTransferValueType(transfer, transfer_net.name);
+
+        if (transfer_entry.value_type != ethercat_interface::EcTransferValueType::kRaw) {
+          const size_t value_size = getTransferValueSize(transfer_entry.value_type);
+          if (transfer_entry.size != value_size) {
+            throw std::runtime_error(
+                    "Transfer size " + std::to_string(transfer_entry.size) +
+                    " does not match type '" + transfer["type"].as<std::string>() +
+                    "' size " + std::to_string(value_size) + " in net '" + transfer_net.name + "'");
+          }
+        } else if (transfer["scale"] || transfer["offset"] || transfer["saturation"]) {
+          throw std::runtime_error(
+                  "Affine transfer parameters require a 'type' in net '" + transfer_net.name + "'");
+        }
+
+        transfer_entry.scale = transfer["scale"] ? transfer["scale"].as<double>() : 1.0;
+        transfer_entry.offset = transfer["offset"] ? transfer["offset"].as<double>() : 0.0;
+        transfer_entry.saturation =
+          transfer["saturation"] ? transfer["saturation"].as<bool>() : true;
+
+        if (!std::isfinite(transfer_entry.scale) || !std::isfinite(transfer_entry.offset)) {
+          throw std::runtime_error(
+                  "Transfer scale and offset must be finite in net '" + transfer_net.name + "'");
+        }
+
+        transfer_entry.timing = getTransferTiming(
+          transfer, transfer_net.name, transfer_nets.size());
         getTransferMemoryInfo(
           transfer["in"], transfer_entry.input,
           "in", transfer_net.name);
         getTransferMemoryInfo(
           transfer["out"], transfer_entry.output,
           "out", transfer_net.name);
+
         if (transfer_entry.timing == mode || mode == ethercat_interface::TransferTiming::kBoth) {
           transfer_net.transfers.push_back(transfer_entry);
         }

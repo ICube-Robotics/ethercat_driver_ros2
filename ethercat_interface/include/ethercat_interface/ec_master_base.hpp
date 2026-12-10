@@ -92,6 +92,10 @@ public:
   EcMemoryEntry output;
   size_t size;   //< Size of the exchange data.
   TransferTiming timing = TransferTiming::kPreUpdate;
+  EcTransferValueType value_type = EcTransferValueType::kRaw;
+  double scale = 1.0;
+  double offset = 0.0;
+  bool saturation = true;
 
 public:
   inline

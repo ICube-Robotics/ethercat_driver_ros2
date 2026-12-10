@@ -30,6 +30,21 @@ enum class TransferTiming : uint8_t
   kBoth
 };
 
+enum class EcTransferValueType : uint8_t
+{
+  kRaw,
+  kInt8,
+  kUint8,
+  kInt16,
+  kUint16,
+  kInt32,
+  kUint32,
+  kInt64,
+  kUint64,
+  kFloat,
+  kDouble
+};
+
 // Forward declaration to avoid circular dependency
 struct DomainInfo;
 
@@ -57,6 +72,12 @@ struct EcTransferInfo
 
   /** When the copy should be executed relative to buffer processing. */
   TransferTiming timing = TransferTiming::kPreUpdate;
+
+  /** Optional value interpretation for affine transfers. */
+  EcTransferValueType value_type = EcTransferValueType::kRaw;
+  double scale = 1.0;
+  double offset = 0.0;
+  bool saturation = true;
 };
 
 }  // namespace ethercat_interface
