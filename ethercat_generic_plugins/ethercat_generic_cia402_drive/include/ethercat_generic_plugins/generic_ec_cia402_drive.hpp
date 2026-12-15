@@ -67,6 +67,14 @@ protected:
     * position/equilibrium setpoint (e.g. an impedance-style vendor mode, 0x6060 = -6). */
   virtual bool targetPositionPassthrough() const;
 
+  /** \brief Last chance for a subclass to alter the controlword (0x6040) this plugin is about
+    * to send, e.g. to drive mode-specific bits (bit 4 "homing operation start", bits 4-6 of
+    * profile position, ...). Called once per process_data() of the controlword channel while
+    * the slave is operational, after the state-machine walk has computed it and before it is
+    * written through the channel manager. Only affects the plugin-computed value: a non-NaN
+    * value on a mapped controlword command interface is written as-is. Default: no change. */
+  virtual uint16_t adjustControlWord(uint16_t control_word) {return control_word;}
+
   uint32_t counter_ = 0;
   uint16_t last_status_word_ = -1;
   uint16_t status_word_ = 0;

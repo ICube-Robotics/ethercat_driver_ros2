@@ -174,6 +174,10 @@ void EcCiA402Drive::process_data(int index, uint8_t * domain_address)
           (state_ == STATE_QUICK_STOP_ACTIVE || state_ == STATE_SWITCH_ON_DISABLED) ?
           0x00 : 0x02;
       }
+      if (!std::isnan(channel.default_value)) {
+        channel.default_value = adjustControlWord(
+          static_cast<uint16_t>(channel.default_value));
+      }
     }
   }
 
